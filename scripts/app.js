@@ -49,7 +49,12 @@
   // [FIX 2026.11.04] 弹窗历史与焦点统一管理，返回手势先关弹窗。
   const dialogNavigation = window.createFoodDialogNavigation(window, document, dialog => {
     document.body.classList.add('modal-open');
-    if (dialog.id === 'detail-dialog') currentDetail = $('detail-content').dataset.stallId || '';
+    // old: if (dialog.id === 'detail-dialog') currentDetail = $('detail-content').dataset.stallId || '';
+    // [FIX 2026.12.01] 返回到档口详情时恢复该档口的公开留言区。
+    if (dialog.id === 'detail-dialog') {
+      currentDetail = $('detail-content').dataset.stallId || '';
+      window.FoodGuestComments?.open(currentDetail);
+    }
     if (dialog.id === 'draw-dialog' && !drawTimer) renderDraw();
   });
 
@@ -225,6 +230,8 @@
     $('detail-content').innerHTML = `<img id="detail-photo" class="detail-image" src="${stall.photos[0]}" alt="${escape(stall.name)}实拍照片">${stall.photos.length>1?`<div class="detail-thumbs">${stall.photos.map((photo,index)=>`<button data-action="photo" data-photo="${photo}" aria-label="查看第${index+1}张实拍"><img src="${photo}" alt="第${index+1}个角度"></button>`).join('')}</div>`:''}<div class="detail-body"><div class="detail-heading"><h2 id="detail-title">${escape(stall.name)}</h2><button class="button secondary small" data-action="favorite" data-id="${id}" aria-pressed="${saved}">${svg('heart')}${saved?'已收藏':'收藏'}</button></div><p class="detail-location">大食堂 / ${C.floorLabel(stall.floor)} / ${escape(stall.category)}</p><div class="detail-signs">照片中的招牌：${escape(stall.signs)}</div><p class="inline-hint">${stall.status==='closed'?'本机已标记关闭，不参与随机。':'按照片收录，不代表此刻正在营业。'}${stall.needsReview?' 该组名称需要进一步核对。':''} 暂不提供未经确认的价格、评分与营业时间。</p><div class="button-row"><button class="button primary" data-action="choose-direct" data-id="${id}" ${stall.status==='closed'?'disabled':''}>就吃这家</button><button class="button secondary" data-action="write-note" data-id="${id}">记一笔</button></div><details><summary>帮这份资料补充信息（仅本机）</summary><form id="correction-form" class="correction-form"><input type="hidden" name="stallId" value="${id}"><label>招牌名称<input name="name" value="${escape(stall.name)}" maxlength="50" required></label><div class="correction-fields"><label>楼层<select name="floor"><option value="">待确认</option>${[1,2,3].map(n=>`<option value="${n}" ${stall.floor===n?'selected':''}>${n} 楼</option>`).join('')}</select></label><label>本机选择状态<select name="status"><option value="listed" ${stall.status!=='closed'?'selected':''}>保留在随机池</option><option value="closed" ${stall.status==='closed'?'selected':''}>已关闭 / 不再抽取</option></select></label></div><p class="inline-hint">资料修正只影响本浏览器。可在“我的”导出备份，之后用于核对公共档口表。</p><button class="button secondary" type="submit">保存本机修正</button></form></details><section class="detail-notes"><h3>我对这家的手记</h3>${localNotes.length?localNotes.map(note=>`<p class="detail-note">${escape(note.text)}</p>`).join(''):'<p class="inline-hint">还没有相关手记，吃完回来记一笔吧。</p>'}</section></div>`;
     // [FIX 2026.11.25] 公开作者点评与自己的本机手记分别展示。
     $('detail-content').insertAdjacentHTML('beforeend',authorReviewSection(id));
+    // [FIX 2026.12.01] 留言区独立保留表单，收藏或刷新点评不会清空草稿。
+    window.FoodGuestComments?.open(id);
   }
   function openDetail(id) { renderDetail(id); showDialog($('detail-dialog')); }
   function beginDraw() {

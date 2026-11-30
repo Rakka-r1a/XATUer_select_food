@@ -9,7 +9,8 @@ const CACHE_PREFIX = `xatuer-${self.registration.scope}-`;
 // [FIX 2026.11.04] 刷新返回体验、日志和饺子搜索的小更新资源。
 // old: const CACHE = `${CACHE_PREFIX}v2-20261104-patch-1`;
 // old: const CACHE = `${CACHE_PREFIX}v2-20261110-rights-1`; // [FIX 2026.11.10] 刷新版权声明页面与协议入口。
-const CACHE = `${CACHE_PREFIX}v2-20261125-public-1`; // [FIX 2026.11.25] 更新店铺、作者点评、QQ及统计入口。
+// old: const CACHE = `${CACHE_PREFIX}v2-20261125-public-1`;
+const CACHE = `${CACHE_PREFIX}v2-20261201-comments-1`; // [FIX 2026.12.01] 发布免登录留言入口。
 // const CORE = ['./','./index.html','./styles.css','./scripts/data.js','./scripts/core.js','./scripts/app.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest']; // old: 未对资料文件指定版本。
 // const CORE = ['./','./index.html','./styles.css','./scripts/data.js?v=20261103-floors-1','./scripts/core.js?v=20261103-floors-1','./scripts/app.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest']; // old: 原图片资料版本。
 // const CORE = ['./','./index.html','./styles.css','./scripts/data.js?v=20261103-clean-1','./scripts/core.js?v=20261103-floors-1','./scripts/app.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest']; // old: 旧版档口资料入口。
@@ -20,7 +21,8 @@ const CACHE = `${CACHE_PREFIX}v2-20261125-public-1`; // [FIX 2026.11.25] 更新�
 // [FIX 2026.11.10] 缓存新增协议入口对应的应用脚本。
 // old: const CORE = ['./','./index.html','./styles.css?v=20261104-patch-1','./scripts/data.js?v=20261104-patch-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/app.js?v=20261110-rights-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
 // [FIX 2026.11.25] 公共点评和统计脚本只预缓存本站模块，不缓存第三方响应。
-const CORE = ['./','./index.html','./styles.css?v=20261125-public-1','./scripts/data.js?v=20261125-public-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/public-features.js?v=20261125-public-1','./scripts/app.js?v=20261125-public-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
+// old: const CORE = ['./','./index.html','./styles.css?v=20261125-public-1','./scripts/data.js?v=20261125-public-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/public-features.js?v=20261125-public-1','./scripts/app.js?v=20261125-public-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
+const CORE = ['./','./index.html','./styles.css?v=20261201-comments-1','./scripts/data.js?v=20261125-public-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/public-features.js?v=20261125-public-1','./scripts/guest-comments.js?v=20261201-comments-1','./scripts/app.js?v=20261201-comments-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)));
 });
@@ -50,7 +52,8 @@ self.addEventListener('fetch',event=>{
     }));
     return;
   }
-  if (!/^(styles\.css|scripts\/(data|core|app|dialog-navigation|public-features)\.js|assets\/|manifest\.webmanifest)/.test(relative)) return;
+  // old: if (!/^(styles\.css|scripts\/(data|core|app|dialog-navigation|public-features)\.js|assets\/|manifest\.webmanifest)/.test(relative)) return;
+  if (!/^(styles\.css|scripts\/(data|core|app|dialog-navigation|public-features|guest-comments)\.js|assets\/|manifest\.webmanifest)/.test(relative)) return;
   event.respondWith(caches.open(CACHE).then(async cache=>{
     const cached = await cache.match(event.request);
     if (cached) return cached;

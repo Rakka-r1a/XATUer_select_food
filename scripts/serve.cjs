@@ -20,7 +20,9 @@ function createServer() {
       // [FIX 2026.11.04] 仅增加公开弹窗导航模块的本机访问许可。
       // old: if (relative.startsWith('..') || path.isAbsolute(relative) || relative.split(path.sep).some(part=>part.startsWith('.')) || !/^(index\.html|styles\.css|sw\.js|manifest\.webmanifest|assets[\\/]|scripts[\\/](app|core|data|dialog-navigation)\.js$)/.test(relative)) {
       // [FIX 2026.11.25] 仅增加公开功能模块的访问许可。
-      if (relative.startsWith('..') || path.isAbsolute(relative) || relative.split(path.sep).some(part=>part.startsWith('.')) || !/^(index\.html|styles\.css|sw\.js|manifest\.webmanifest|assets[\\/]|scripts[\\/](app|core|data|dialog-navigation|public-features)\.js$)/.test(relative)) {
+      // old: 公开脚本白名单只包含作者点评模块。
+      // [FIX 2026.12.01] 支持从本机预览静态留言界面。
+      if (relative.startsWith('..') || path.isAbsolute(relative) || relative.split(path.sep).some(part=>part.startsWith('.')) || !/^(index\.html|styles\.css|sw\.js|manifest\.webmanifest|assets[\\/]|scripts[\\/](app|core|data|dialog-navigation|public-features|guest-comments)\.js$)/.test(relative)) {
         res.writeHead(404); res.end('Not found'); return;
       }
       const content = await fs.readFile(filename);
