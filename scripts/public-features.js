@@ -40,7 +40,8 @@
   }
   async function fetchAuthorReviews(fetcher, stallIds, signal) {
     // 访客读取本站同步文件，不受GitHub匿名API额度和校园网共享出口限制。
-    const response=await fetcher('assets/author-reviews.json',{credentials:'omit',cache:'no-store',signal});
+    // old: 点评请求使用默认网络优先级。
+    const response=await fetcher('assets/author-reviews.json',{credentials:'omit',cache:'no-store',signal,priority:'low'});
     if (!response.ok) throw new Error('作者点评暂时无法读取，请稍后刷新');
     return parseReviewSnapshot(await response.json(),stallIds);
   }
@@ -70,7 +71,8 @@
     });
     observer.observe(value,{childList:true,subtree:true,characterData:true});
     const script = doc.createElement('script');
-    script.id='xatuer-counter-script'; script.async=true; script.src=counterScript; script.onerror=failure;
+    // old: 统计与首屏脚本使用默认网络优先级。
+    script.id='xatuer-counter-script'; script.async=true; script.fetchPriority='low'; script.src=counterScript; script.onerror=failure;
     doc.head.appendChild(script);
   }
   return { repository, author, reviewMarker, newReviewURL, reviewSearchURL, parseAuthorReviews, parseReviewSnapshot, fetchAuthorReviews, initPageViews };
