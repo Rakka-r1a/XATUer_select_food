@@ -10,7 +10,8 @@ const CACHE_PREFIX = `xatuer-${self.registration.scope}-`;
 // old: const CACHE = `${CACHE_PREFIX}v2-20261104-patch-1`;
 // old: const CACHE = `${CACHE_PREFIX}v2-20261110-rights-1`; // [FIX 2026.11.10] 刷新版权声明页面与协议入口。
 // old: const CACHE = `${CACHE_PREFIX}v2-20261125-public-1`;
-const CACHE = `${CACHE_PREFIX}v2-20261201-comments-1`; // [FIX 2026.12.01] 发布免登录留言入口。
+// old: const CACHE = `${CACHE_PREFIX}v2-20261201-comments-1`;
+const CACHE = `${CACHE_PREFIX}v2-20261201-load-1`; // [FIX 2026.12.01] 更新延迟加载和弱网回退。
 // const CORE = ['./','./index.html','./styles.css','./scripts/data.js','./scripts/core.js','./scripts/app.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest']; // old: 未对资料文件指定版本。
 // const CORE = ['./','./index.html','./styles.css','./scripts/data.js?v=20261103-floors-1','./scripts/core.js?v=20261103-floors-1','./scripts/app.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest']; // old: 原图片资料版本。
 // const CORE = ['./','./index.html','./styles.css','./scripts/data.js?v=20261103-clean-1','./scripts/core.js?v=20261103-floors-1','./scripts/app.js','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest']; // old: 旧版档口资料入口。
@@ -22,19 +23,37 @@ const CACHE = `${CACHE_PREFIX}v2-20261201-comments-1`; // [FIX 2026.12.01] 发�
 // old: const CORE = ['./','./index.html','./styles.css?v=20261104-patch-1','./scripts/data.js?v=20261104-patch-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/app.js?v=20261110-rights-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
 // [FIX 2026.11.25] 公共点评和统计脚本只预缓存本站模块，不缓存第三方响应。
 // old: const CORE = ['./','./index.html','./styles.css?v=20261125-public-1','./scripts/data.js?v=20261125-public-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/public-features.js?v=20261125-public-1','./scripts/app.js?v=20261125-public-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
-const CORE = ['./','./index.html','./styles.css?v=20261201-comments-1','./scripts/data.js?v=20261125-public-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/public-features.js?v=20261125-public-1','./scripts/guest-comments.js?v=20261201-comments-1','./scripts/app.js?v=20261201-comments-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
+// old: 预缓存首次发布的留言脚本。
+const CORE = ['./','./index.html','./styles.css?v=20261201-comments-1','./scripts/data.js?v=20261125-public-1','./scripts/core.js?v=20261103-floors-1','./scripts/dialog-navigation.js?v=20261104-patch-1','./scripts/public-features.js?v=20261201-load-1','./scripts/guest-comments.js?v=20261201-load-1','./scripts/app.js?v=20261201-load-1','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png','./manifest.webmanifest'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)));
 });
 self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(CACHE_PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
 });
+async function navigate(request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(new URL('./index.html',self.registration.scope).href);
+  if (!cached) return fetch(request);
+  // [FIX 2026.12.01] 有可用缓存时，限制首页等待慢连接的时间。
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),2500);
+  try {
+    const online = await fetch(request,{signal:controller.signal});
+    return online.status >= 500 ? cached : online;
+  } catch (_) {
+    return cached;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 self.addEventListener('fetch',event=>{
   const url = new URL(event.request.url);
   if (event.request.method!=='GET' || url.origin!==self.location.origin || !url.href.startsWith(self.registration.scope)) return;
   const relative = url.pathname.slice(new URL(self.registration.scope).pathname.length);
   if (event.request.mode==='navigate') {
-    event.respondWith(fetch(event.request).catch(()=>caches.match(new URL('./index.html',self.registration.scope).href)));
+    // old: 只在断线后回退，慢连接会一直等到网络超时。
+    event.respondWith(navigate(event.request));
     return;
   }
   // old: if (!/^(styles\.css|scripts\/(data|core|app)\.js|assets\/|manifest\.webmanifest)/.test(relative)) return;

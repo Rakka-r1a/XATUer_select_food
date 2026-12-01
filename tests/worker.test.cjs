@@ -9,6 +9,7 @@ function worker() {
   const cachesData=new Map();
   const events={};
   let offline=false;
+  let slowNavigation=false;
   const normalize=request=>new URL(typeof request==='string'?request:request.url,scope).href;
   const caches={
     async open(name) {
@@ -26,7 +27,14 @@ function worker() {
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8'),{
     self:{registration:{scope},location:{origin:'https://example.test'},clients:{claim:async()=>{}},addEventListener:(name,fn)=>{events[name]=fn;}},
-    caches,URL,Response,fetch:async request=>{if(offline)throw new Error('offline');return new Response(`network:${normalize(request)}`);}
+    caches,URL,Response,AbortController,clearTimeout,setTimeout:task=>setTimeout(task,1),
+    fetch:async (request,{signal}={})=>{
+      if(offline)throw new Error('offline');
+      if(slowNavigation && request.mode==='navigate' && signal) {
+        return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('timeout')),{once:true}));
+      }
+      return new Response(`network:${normalize(request)}`);
+    }
   });
   async function lifecycle(name){let pending;events[name]({waitUntil:p=>{pending=p;}});await pending;}
   async function request(url,mode='cors',method='GET'){
@@ -34,7 +42,7 @@ function worker() {
     events.fetch({request:{url:new URL(url,scope).href,method,mode,destination:/\.jpg$/.test(url)?'image':''},respondWith:p=>{pending=p;},waitUntil:p=>writes.push(p)});
     const response=await pending;await Promise.all(writes);return response;
   }
-  return {scope,caches,cachesData,lifecycle,request,setOffline:()=>{offline=true;}};
+  return {scope,caches,cachesData,lifecycle,request,setOffline:()=>{offline=true;},setSlowNavigation:()=>{slowNavigation=true;}};
 }
 
 test('离线可回到应用，未缓存图片回退为本地图标，外域和其他项目不被拦截',async()=>{
@@ -56,6 +64,13 @@ test('升级只清理同一项目的旧缓存，不影响同域其他应用',asy
   assert.ok(!w.cachesData.has(`xatuer-${w.scope}-old`));
   assert.ok(w.cachesData.has('another-app-v1'));
   assert.ok(w.cachesData.has('xatuer-https://example.test/other/-v1'));
+});
+
+test('弱网导航回退到缓存，连通时优先显示当前页面',async()=>{
+  const w=worker();await w.lifecycle('install');
+  assert.match(await (await w.request('./','navigate')).text(),/^network:/);
+  w.setSlowNavigation();
+  assert.equal(await (await w.request('./','navigate')).text(),'./index.html');
 });
 
 test('作者点评优先联网更新，断网后才使用已读取快照',async()=>{

@@ -14,6 +14,11 @@
   const drafts = new Map();
   let activeStall = '';
   let listController;
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    if (activeStall && entries.some(entry => entry.isIntersecting) && (!listController || listController.signal.aborted)) {
+      void loadComments();
+    }
+  }, { root:document.getElementById('detail-dialog') }) : null;
 
   function draft() {
     if (!drafts.has(activeStall)) drafts.set(activeStall, { text:'', requestId:'', status:'', sending:false });
@@ -36,7 +41,8 @@
     const timeout = setTimeout(() => controller.abort(), 8000);
     listStatus.textContent = '正在读取留言…';
     try {
-      const response = await fetch(url, { signal:controller.signal, credentials:'omit', cache:'no-store' });
+      // old: 留言列表与档口照片使用默认网络优先级。
+      const response = await fetch(url, { signal:controller.signal, credentials:'omit', cache:'no-store', priority:'low' });
       if (!response.ok) throw new Error('load');
       const { comments } = await response.json();
       if (listController !== controller) return;
@@ -80,15 +86,24 @@
       text.reportValidity();
       return;
     }
+    // old: 打开档口即生成请求编号，旧浏览器可能缺少 randomUUID。
+    if (!current.requestId && typeof crypto.randomUUID !== 'function') {
+      current.status = '当前浏览器环境无法发送留言，请使用 HTTPS 下的新版浏览器。';
+      syncForm();
+      return;
+    }
     current.requestId ||= crypto.randomUUID();
     const data = Object.fromEntries(new FormData(form));
     Object.assign(data, { body, request_id:current.requestId });
     current.sending = true;
     current.status = '正在提交…';
     syncForm();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(),10000);
     try {
+      // old: 使用部分旧版手机浏览器不支持的 AbortSignal.timeout。
       const response = await fetch(form.action, {
-        method:'POST', credentials:'omit', signal:AbortSignal.timeout(10000),
+        method:'POST', credentials:'omit', signal:controller.signal,
         headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
       });
       if (response.status === 429) {
@@ -105,6 +120,7 @@
     } catch {
       current.status = '暂时无法确认提交结果，可重试。重复请求只收一条。';
     } finally {
+      clearTimeout(timer);
       current.sending = false;
       if (draft() === current) syncForm();
     }
@@ -117,15 +133,25 @@
       activeStall = stall;
       form.elements.stall.value = stall;
       if (changed) {
+        listController?.abort();
+        listController = undefined;
         list.replaceChildren();
+        listStatus.textContent = '';
         text.setCustomValidity('');
         text.value = draft().text;
         form.elements.website.value = '';
       }
-      form.elements.request_id.value = draft().requestId || crypto.randomUUID();
+      // old: 在打开档口时为未发送的留言提前生成编号。
       syncForm();
       section.hidden = false;
-      if (changed || !listController || listController.signal.aborted) void loadComments();
+      // old: 打开详情就发起留言请求。
+      // [FIX 2026.12.01] 滚到留言区再联网，旧浏览器回退到打开详情时读取。
+      if (observer) observer.observe(section);
+      else if (!listController || listController.signal.aborted) void loadComments();
+    },
+    close() {
+      observer?.unobserve(section);
+      listController?.abort();
     }
   };
 })();

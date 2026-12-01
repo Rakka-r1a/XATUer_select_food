@@ -36,7 +36,8 @@
   } catch (_) { storageWarning = '无法读取本机记录，本次先使用空白记录。原存储未被主动清除。'; }
   let stalls = C.mergeStalls(D.stalls, state.overrides);
   const filters = { floor:'all', category:'全部', query:'', favoritesOnly:false };
-  let page = 'home';
+  // old: 启动时先刷新首页卡片，再按地址切换页面。
+  let page = '';
   let currentDetail = '';
   let currentDraw = null;
   let drawPool = [];
@@ -54,6 +55,7 @@
     if (dialog.id === 'detail-dialog') {
       currentDetail = $('detail-content').dataset.stallId || '';
       window.FoodGuestComments?.open(currentDetail);
+      void loadAuthorReviews();
     }
     if (dialog.id === 'draw-dialog' && !drawTimer) renderDraw();
   });
@@ -107,8 +109,10 @@
   function renderCards() {
     const pool = C.filterStalls(stalls, filters, state.favorites);
     const noResults = empty('这次没找到合适的档口', '试着切换种类、取消“只看收藏”，或清空搜索。楼层待确认的档口只会出现在“全食堂”和“待确认”中。', 'search', '<button class="text-button" data-action="reset-filters">重置全部筛选</button>');
-    $('home-stalls').innerHTML = pool.length ? pool.slice(0,6).map(card).join('') : noResults;
-    $('discover-stalls').innerHTML = pool.length ? pool.map(card).join('') : noResults;
+    // old: 每次都同时重建首页和全部档口，即使另一页未显示。
+    // [FIX 2026.12.01] 只构建当前可见的档口列表，切页恢复同一份筛选。
+    if (page === 'home') $('home-stalls').innerHTML = pool.length ? pool.slice(0,6).map(card).join('') : noResults;
+    if (page === 'discover') $('discover-stalls').innerHTML = pool.length ? pool.map(card).join('') : noResults;
     $('search-count').textContent = `找到 ${pool.length} 组招牌`;
     $('catalog-count').textContent = `${D.photos.length} 张实拍 / ${stalls.length} 组招牌`;
   }
@@ -157,6 +161,8 @@
       // old: 在路由中覆盖楼层提示，随后改筛选又丢失搜索说明。
       renderFilters(); // [FIX 2026.11.03] 使用统一的范围提示。
     }
+    if (page === 'home' || page === 'discover') renderCards();
+    if (page === 'community') void loadAuthorReviews();
     document.title = `${({home:'今天吃什么',discover:'逛逛食堂',community:'校园广场',me:'我的觅食日常'})[page]} · XATUer`;
   }
   // old: function showDialog(dialog) {
@@ -177,7 +183,11 @@
       // old: if (dialog.id === 'draw-dialog') { clearTimeout(drawTimer); drawTimer = null; }
       if (dialog.id === 'draw-dialog' && !dialog.open) { clearTimeout(drawTimer); drawTimer = null; } // [FIX 2026.11.04] 只清理确已关闭的弹窗。
       // old: if (dialog.id === 'detail-dialog') currentDetail = '';
-      if (dialog.id === 'detail-dialog' && !dialog.open) currentDetail = ''; // [FIX 2026.11.04] 不覆盖快速重开的详情状态。
+      // old: 关闭详情只清除当前条目。
+      if (dialog.id === 'detail-dialog' && !dialog.open) {
+        currentDetail = '';
+        window.FoodGuestComments?.close();
+      }
       document.body.classList.toggle('modal-open', !!document.querySelector('dialog[open]'));
       // old: if (dialogTrigger?.isConnected) dialogTrigger.focus();
       // [FIX 2026.11.04] 由弹窗导航在历史返回结束后恢复焦点，切换弹窗时不抢焦点。
@@ -215,7 +225,10 @@
       authorReviewsStatus='error'; authorReviewsError=error.name==='AbortError'?'作者点评读取超时，可稍后刷新。':error.message || '作者点评暂时无法加载，可稍后刷新。';
     }).finally(()=>{
       clearTimeout(timer); authorReviewsTask=null; renderAuthorFeed();
-      if (currentDetail) renderDetail(currentDetail);
+      // old: 读取作者点评后重建整个档口详情，打断滚动和输入。
+      // [FIX 2026.12.01] 点评刷新只更新自己的区域。
+      const reviews = $('detail-content').querySelector('.author-review-section');
+      if (currentDetail && reviews) reviews.outerHTML = authorReviewSection(currentDetail);
     });
     return authorReviewsTask;
   }
@@ -399,8 +412,14 @@
   $('data-updated').textContent = `资料更新于 ${D.updatedAt.replaceAll('-','.')}`;
   hydrateIcons(); refresh(); route(); updateConnection();
   // [FIX 2026.11.25] 公开服务不接收收藏、手记或昵称。
-  P.initPageViews(window,document);
-  void loadAuthorReviews();
+  // old: 启动时立即加载浏览量脚本和作者点评。
+  // [FIX 2026.12.01] 等页面加载后统计，最迟约 4 秒尝试一次。
+  const countPageView = () => P.initPageViews(window,document);
+  const pageViewTimer = setTimeout(countPageView,4000);
+  window.addEventListener('load',()=>{
+    clearTimeout(pageViewTimer);
+    setTimeout(countPageView,300);
+  },{once:true});
   if (storageWarning) toast(storageWarning);
   if ('serviceWorker' in navigator && ['https:','http:'].includes(location.protocol)) {
     window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{
